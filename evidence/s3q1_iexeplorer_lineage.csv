@@ -1,0 +1,3 @@
+host,user,image,"parent_image",count
+"FYODOR-L","AzureAD\FyodorMalteskesko","C:\Windows\Temp\unziped\lsof-master\iexeplorer.exe","C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",17
+"FYODOR-L","AzureAD\FyodorMalteskesko","C:\Windows\Temp\unziped\lsof-master\iexeplorer.exe","C:\Windows\Temp\unziped\lsof-master\iexeplorer.exe",17

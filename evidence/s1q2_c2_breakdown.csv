@@ -1,0 +1,5 @@
+host,user,image,"dest_port",count
+"FYODOR-L","NT AUTHORITY\SYSTEM","C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",443,2011
+"FYODOR-L","AzureAD\FyodorMalteskesko","C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",443,1838
+"ABUNGST-L","AzureAD\AlBungstein","C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",443,1070
+"FYODOR-L","AzureAD\FyodorMalteskesko","C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",3333,1

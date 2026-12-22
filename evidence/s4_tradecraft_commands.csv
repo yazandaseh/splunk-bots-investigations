@@ -1,0 +1,12 @@
+"command_line",count
+"""C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoP -NonI -W Hidden -c $x=$((gp HKCU:Software\Microsoft\Windows Update).Update); powershell -NoP -NonI -W Hidden -enc $x",2
+"""C:\Windows\system32\fodhelper.exe"" ",4
+"""C:\Windows\system32\net.exe"" localgroup administrators svcvnc /add",1
+"""C:\Windows\system32\net.exe"" user /add svcvnc Password123!",1
+"""C:\Windows\system32\netsh.exe"" advfirewall set allprofiles state off",1
+"""C:\Windows\system32\tar.exe"" -cvzf archive.tar *",1
+"""C:\Windows\system32\whoami.exe""",2
+"""C:\Windows\system32\whoami.exe"" /groups",4
+"""C:\windows\temp\hdoor.exe"" -hbs 192.168.9.1-192.168.9.50 /b /m /n",1
+"C:\Windows\system32\net1 localgroup administrators svcvnc /add",1
+"C:\Windows\system32\net1 user /add svcvnc Password123!",1

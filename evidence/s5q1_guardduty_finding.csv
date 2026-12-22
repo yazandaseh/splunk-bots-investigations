@@ -1,0 +1,2 @@
+"_time","finding_type",severity,"instance_id","public_ip","prober_ip","probed_port",blocked
+"2018-08-20 14:04:02.640 UTC","Recon:EC2/PortProbeUnprotectedPort",2,"i-0cc93bade2b3cba63","54.183.247.244","122.112.243.11",22,false
