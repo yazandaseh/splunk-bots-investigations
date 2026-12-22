@@ -1,0 +1,141 @@
+# =====================================================================
+# Boss of the SOC (BOTS) v3 — Published SPL Queries
+# Author: Yazan Daseh
+# Executed against: Splunk Enterprise 9.2.1, index=botsv3
+# Dataset: BOTS v3 (pre-indexed), https://github.com/splunk/botsv3
+#
+# Note: the Windows and AWS technology add-ons were NOT installed in
+# this environment, so Sysmon XML fields are extracted with `rex` and
+# CloudTrail JSON fields with `spath`/`eval`. That is deliberate —
+# every query below is self-contained and runs on a stock Splunk
+# install with only the BOTS v3 dataset app added.
+# =====================================================================
+
+
+# ---------------------------------------------------------------------
+# Scenario 01 — Find the C2: which external IP are Frothly endpoints
+# beaconing to? (Sysmon Event ID 3, network connections)
+# Evidence: evidence/s1q1_dest_ip_counts.csv
+# ---------------------------------------------------------------------
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>3</EventID>"
+| rex field=_raw "Name='DestinationIp'>(?<dest_ip>[^<]+)<"
+| stats count BY dest_ip
+| sort - count
+
+# Scenario 01, follow-up — break the suspect IP down by host, user,
+# process and port.
+# Evidence: evidence/s1q2_c2_breakdown.csv
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>3</EventID>" "45.77.53.176"
+| rex field=_raw "Name='Image'>(?<image>[^<]+)<"
+| rex field=_raw "Name='User'>(?<user>[^<]+)<"
+| rex field=_raw "Name='DestinationPort'>(?<dest_port>[^<]+)<"
+| stats count BY host, user, image, dest_port
+| sort - count
+
+# Scenario 01, follow-up — first/last seen window for the suspect IP.
+# Evidence: evidence/s1q3_c2_window.csv
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>3</EventID>" "45.77.53.176"
+| stats count, min(_time) AS first_seen, max(_time) AS last_seen
+| convert ctime(first_seen) ctime(last_seen)
+
+
+# ---------------------------------------------------------------------
+# Scenario 02 — Fileless PowerShell: encoded / in-memory execution and
+# registry-staged payloads (Sysmon Event ID 1, process creation)
+# Evidence: evidence/s2q1_encoded_powershell.csv
+# ---------------------------------------------------------------------
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>1</EventID>" ("-enc" OR "FromBase64String" OR "IEX")
+| rex field=_raw "Name='CommandLine'>(?<command_line>[^<]+)<"
+| rex field=_raw "Name='User'>(?<user>[^<]+)<"
+| stats count BY host, user, command_line
+| sort - count
+
+# Scenario 02, follow-up — scheduled-task persistence on the wire.
+# Evidence: evidence/s2q2_scheduled_tasks.csv
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>1</EventID>" schtasks.exe
+| rex field=_raw "Name='CommandLine'>(?<command_line>[^<]+)<"
+| rex field=_raw "Name='User'>(?<user>[^<]+)<"
+| table _time, host, user, command_line
+| sort _time
+
+
+# ---------------------------------------------------------------------
+# Scenario 03 — Masquerading binary: process lineage of iexeplorer.exe
+# Evidence: evidence/s3q1_iexeplorer_lineage.csv
+# ---------------------------------------------------------------------
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" iexeplorer.exe
+| rex field=_raw "Name='Image'>(?<image>[^<]+)<"
+| rex field=_raw "Name='User'>(?<user>[^<]+)<"
+| rex field=_raw "Name='ParentImage'>(?<parent_image>[^<]+)<"
+| stats count BY host, user, image, parent_image
+| sort - count
+
+# Scenario 03, follow-up — everything the masquerading binary ran.
+# Evidence: evidence/s3q2_iexeplorer_commands.csv
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>1</EventID>" iexeplorer.exe
+| rex field=_raw "Name='CommandLine'>(?<command_line>[^<]+)<"
+| stats count BY command_line
+| sort - count
+
+
+# ---------------------------------------------------------------------
+# Scenario 04 — Attacker tradecraft on FYODOR-L: account creation,
+# firewall tampering, UAC bypass, internal scanning, staging
+# (Sysmon Event ID 1)
+# Evidence: evidence/s4_tradecraft_commands.csv
+# ---------------------------------------------------------------------
+index=botsv3 earliest=0 sourcetype="xmlwineventlog:microsoft-windows-sysmon/operational" "<EventID>1</EventID>" host="FYODOR-L" ("net.exe" OR "netsh.exe" OR "fodhelper.exe" OR "hdoor.exe" OR "tar.exe" OR "whoami.exe")
+| rex field=_raw "Name='CommandLine'>(?<command_line>[^<]+)<"
+| stats count BY command_line
+| sort command_line
+
+
+# ---------------------------------------------------------------------
+# Scenario 05 — AWS exposure: GuardDuty port-probe finding on a Frothly
+# web server (JSON field extraction with spath)
+# Evidence: evidence/s5q1_guardduty_finding.csv
+# ---------------------------------------------------------------------
+index=botsv3 earliest=0 sourcetype="aws:cloudwatch:guardduty"
+| eval finding_type=spath(_raw, "detail.type"), severity=spath(_raw, "detail.severity"), instance_id=spath(_raw, "detail.resource.instanceDetails.instanceId"), public_ip=spath(_raw, "detail.resource.instanceDetails.networkInterfaces{0}.publicIp"), prober_ip=spath(_raw, "detail.service.action.portProbeAction.portProbeDetails{0}.remoteIpDetails.ipAddressV4"), probed_port=spath(_raw, "detail.service.action.portProbeAction.portProbeDetails{0}.localPortDetails.port"), blocked=spath(_raw, "detail.service.action.portProbeAction.blocked")
+| table _time, finding_type, severity, instance_id, public_ip, prober_ip, probed_port, blocked
+
+# Scenario 05, follow-up — corroborate the probe in VPC flow logs.
+# Evidence: evidence/s5q2_vpcflow_probe.csv
+index=botsv3 earliest=0 sourcetype="aws:cloudwatchlogs:vpcflow" "122.112.243.11"
+| rex field=_raw "^(?<version>\S+) (?<account_id>\S+) (?<interface_id>\S+) (?<srcaddr>\S+) (?<dstaddr>\S+) (?<srcport>\S+) (?<dstport>\S+) (?<protocol>\S+) (?<packets>\S+) (?<bytes>\S+) (?<start>\S+) (?<end>\S+) (?<action>\S+) (?<log_status>\S+)"
+| table _time, srcaddr, dstaddr, srcport, dstport, protocol, packets, bytes, action
+
+# Scenario 05, follow-up — who opened the instance's security group to
+# the world? (CloudTrail)
+# Evidence: evidence/s5q3_security_group_change.csv
+index=botsv3 earliest=0 sourcetype="aws:cloudtrail"
+| eval event_name=spath(_raw, "eventName")
+| search event_name="AuthorizeSecurityGroupIngress"
+| eval user=spath(_raw, "userIdentity.userName"), src_ip=spath(_raw, "sourceIPAddress"), group_id=spath(_raw, "requestParameters.groupId"), cidr=spath(_raw, "requestParameters.ipPermissions.items{0}.ipRanges.items{0}.cidrIp"), from_port=spath(_raw, "requestParameters.ipPermissions.items{0}.fromPort"), protocol=spath(_raw, "requestParameters.ipPermissions.items{0}.ipProtocol"), mfa=spath(_raw, "userIdentity.sessionContext.attributes.mfaAuthenticated")
+| table _time, user, src_ip, group_id, protocol, from_port, cidr, mfa
+
+# Scenario 05, follow-up — that IAM user's console logins that day.
+# Evidence: evidence/s5q4_console_logins.csv
+index=botsv3 earliest=0 sourcetype="aws:cloudtrail"
+| eval event_name=spath(_raw, "eventName")
+| search event_name="ConsoleLogin"
+| eval user=spath(_raw, "userIdentity.userName"), src_ip=spath(_raw, "sourceIPAddress"), error=spath(_raw, "errorMessage")
+| table _time, user, src_ip, error
+| sort _time
+
+
+# ---------------------------------------------------------------------
+# Scenario 06 — O365: sensitive Exchange/SharePoint operations by a
+# compromised identity (mailbox permissions, transport rule, mailbox
+# search & export)
+# Evidence: evidence/s6q1_sensitive_operations.csv
+# ---------------------------------------------------------------------
+index=botsv3 earliest=0 sourcetype="ms:o365:management" Operation IN ("Add-MailboxPermission", "Add-RecipientPermission", "New-TransportRule", "New-MailboxSearch", "Start-MailboxSearch", "Set-Mailbox")
+| table _time, UserId, Operation, ClientIP
+| sort _time
+
+# Scenario 06, follow-up — full activity profile of the suspect user.
+# Evidence: evidence/s6q2_fyodor_activity_profile.csv
+index=botsv3 earliest=0 sourcetype="ms:o365:management" UserId="fyodor@froth.ly"
+| stats count BY Operation
+| sort - count
